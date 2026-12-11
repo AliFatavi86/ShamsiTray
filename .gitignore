@@ -1,0 +1,10 @@
+bin/
+obj/
+msix_output/
+dist/
+*.pfx
+*.cer
+*.msix
+*.user
+.vs/
+ShamsiTray/Assets/Fonts/*.ttf

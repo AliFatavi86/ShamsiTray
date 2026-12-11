@@ -1,0 +1,114 @@
+name: Build ShamsiTray MSIX
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-msix:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Download Vazirmatn Persian Fonts
+        shell: pwsh
+        run: |
+          $fontDir = "ShamsiTray/Assets/Fonts"
+          New-Item -ItemType Directory -Force -Path $fontDir | Out-Null
+          $zipPath = "$env:TEMP/vazirmatn.zip"
+          $extractPath = "$env:TEMP/vazirmatn"
+          Invoke-WebRequest -Uri "https://github.com/rastikerdar/vazirmatn/releases/download/v33.003/vazirmatn-v33.003.zip" -OutFile $zipPath
+          Expand-Archive -Path $zipPath -DestinationPath $extractPath -Force
+          Copy-Item "$extractPath/fonts/ttf/Vazirmatn-Regular.ttf" "$fontDir/Vazirmatn-Regular.ttf" -Force
+          Copy-Item "$extractPath/fonts/ttf/Vazirmatn-Medium.ttf" "$fontDir/Vazirmatn-Medium.ttf" -Force
+          Copy-Item "$extractPath/fonts/ttf/Vazirmatn-Bold.ttf" "$fontDir/Vazirmatn-Bold.ttf" -Force
+          Get-ChildItem $fontDir
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Generate Self-Signed Certificate for MSIX
+        shell: pwsh
+        env:
+          BASE64_PFX: ${{ secrets.BASE64_ENCODED_PFX }}
+          PFX_PASSWORD: ${{ secrets.PFX_PASSWORD }}
+        run: |
+          $certPassword = if ($env:PFX_PASSWORD) { $env:PFX_PASSWORD } else { "ShamsiTrayBuildPass2026!" }
+          echo "CERT_PASS=$certPassword" >> $env:GITHUB_ENV
+
+          if ($env:BASE64_PFX) {
+            Write-Host "Using repository secret certificate..."
+            [IO.File]::WriteAllBytes("$PWD\ShamsiTray.pfx", [Convert]::FromBase64String($env:BASE64_PFX))
+            $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2("$PWD\ShamsiTray.pfx", $certPassword)
+            Export-Certificate -Cert $cert -FilePath "$PWD\ShamsiTray.cer" | Out-Null
+          } else {
+            Write-Host "Generating self-signed certificate for CN=ShamsiTray..."
+            $cert = New-SelfSignedCertificate `
+              -Type Custom `
+              -Subject "CN=ShamsiTray" `
+              -KeyUsage DigitalSignature `
+              -FriendlyName "ShamsiTray Self-Signed Cert" `
+              -CertStoreLocation "Cert:\CurrentUser\My" `
+              -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}") `
+              -NotAfter (Get-Date).AddYears(5)
+
+            $securePwd = ConvertTo-SecureString -String $certPassword -Force -AsPlainText
+            Export-PfxCertificate -Cert $cert -FilePath "$PWD\ShamsiTray.pfx" -Password $securePwd | Out-Null
+            Export-Certificate -Cert $cert -FilePath "$PWD\ShamsiTray.cer" | Out-Null
+          }
+
+      - name: Restore NuGet Packages
+        shell: pwsh
+        run: |
+          dotnet restore ShamsiTray/ShamsiTray.csproj -r win-x64
+
+      - name: Build and Package MSIX (x64)
+        shell: pwsh
+        run: |
+          $outDir = "$PWD\msix_output\"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          msbuild ShamsiTray/ShamsiTray.csproj `
+            /t:Build `
+            /p:Configuration=Release `
+            /p:Platform=x64 `
+            /p:RuntimeIdentifier=win-x64 `
+            /p:GenerateAppxPackageOnBuild=true `
+            /p:AppxPackageSigningEnabled=true `
+            /p:PackageCertificateKeyFile="$PWD\ShamsiTray.pfx" `
+            /p:PackageCertificatePassword="$env:CERT_PASS" `
+            /p:AppxPackageDir="$outDir" `
+            /p:UapAppxPackageBuildMode=SideloadOnly `
+            /p:AppxBundle=Never `
+            /p:BuildAppxUploadPackageForUap=false `
+            /p:IncludeSymbols=false `
+            /verbosity:minimal
+
+      - name: Prepare Release Bundle
+        shell: pwsh
+        run: |
+          $dist = "$PWD\dist"
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+          $msix = Get-ChildItem -Path "$PWD\msix_output" -Filter "*.msix" -Recurse | Select-Object -First 1
+          if (-not $msix) {
+            throw "MSIX package was not generated!"
+          }
+          Copy-Item $msix.FullName "$dist\ShamsiTray_x64.msix" -Force
+          Copy-Item "$PWD\ShamsiTray.cer" "$dist\ShamsiTray.cer" -Force
+          Copy-Item "$PWD\Install-ShamsiTray.ps1" "$dist\Install-ShamsiTray.ps1" -Force
+          Get-ChildItem $dist
+
+      - name: Upload MSIX Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShamsiTray-MSIX-x64
+          path: dist/
+          retention-days: 30
