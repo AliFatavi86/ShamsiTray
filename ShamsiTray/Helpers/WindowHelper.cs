@@ -12,6 +12,7 @@ public static class WindowHelper
     private const int SW_HIDE = 0;
     private const int SW_SHOW = 5;
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWA_BORDER_COLOR = 34;
     private const int DWMWCP_ROUND = 2;
 
     [DllImport("user32.dll")]
@@ -48,12 +49,27 @@ public static class WindowHelper
             presenter.IsMaximizable = false;
             presenter.IsMinimizable = false;
             presenter.IsAlwaysOnTop = true;
-            presenter.SetBorderAndTitleBar(false, false);
+            // hasBorder: true keeps Windows 11 native 8px rounded corners & Fluent shadow,
+            // while hasTitleBar: false removes the title bar completely.
+            presenter.SetBorderAndTitleBar(true, false);
         }
 
-        // Enforce Windows 11 rounded corners
+        ApplyDwmFlyoutStyling(window);
+    }
+
+    public static void ApplyDwmFlyoutStyling(Window window)
+    {
+        nint hwnd = GetHwnd(window);
+
+        // Enforce Windows 11 native rounded corners
         int preference = DWMWCP_ROUND;
         _ = DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+
+        // Subtle Windows 11 Flyout hairline border (COLORREF is 0x00BBGGRR)
+        // Dark mode: #383838 | Light mode: #CFCFCF (never harsh white)
+        bool isLight = ThemeHelper.IsSystemTaskbarLight();
+        int borderColor = isLight ? 0x00CFCFCF : 0x00383838;
+        _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref borderColor, sizeof(int));
     }
 
     public static void PositionBottomRightFlyout(Window window, int widthDip, int heightDip, int marginDip = 12)
@@ -74,7 +90,6 @@ public static class WindowHelper
         int x = workArea.X + workArea.Width - widthPx - marginPx;
         int y = workArea.Y + workArea.Height - heightPx - marginPx;
 
-        // Clamp within workArea if screen is small
         if (x < workArea.X + marginPx) x = workArea.X + marginPx;
         if (y < workArea.Y + marginPx) y = workArea.Y + marginPx;
 

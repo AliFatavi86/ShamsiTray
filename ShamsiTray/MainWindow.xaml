@@ -11,7 +11,13 @@
         FlowDirection="RightToLeft"
         Background="Transparent">
 
-        <!-- System Tray Icon (Dynamic Persian Day Number) -->
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- System Tray Icon (Large Crisp Dynamic Persian Day Number) -->
         <tb:TaskbarIcon
             x:Name="TrayIcon"
             ToolTipText="تقویم شمسی"
@@ -23,8 +29,10 @@
                     x:Name="DynamicDayIcon"
                     Text="۱"
                     Foreground="White"
-                    FontSize="36"
-                    FontWeight="Bold" />
+                    FontFamily="Segoe UI"
+                    FontSize="84"
+                    FontWeight="Bold"
+                    Size="128" />
             </tb:TaskbarIcon.IconSource>
             <tb:TaskbarIcon.ContextFlyout>
                 <MenuFlyout>
@@ -59,493 +67,498 @@
             </tb:TaskbarIcon.ContextFlyout>
         </tb:TaskbarIcon>
 
-        <!-- Main Windows 11 Flyout Container -->
+        <!-- Row 0: Native Windows 11 Flyout Header Band -->
+        <Grid
+            Grid.Row="0"
+            Padding="14,11,14,10"
+            Background="{ThemeResource LayerOnAcrylicFillColorDefaultBrush}"
+            ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Button
+                Grid.Column="0"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Left"
+                Padding="4,2"
+                Background="Transparent"
+                BorderThickness="0"
+                Click="OnTodayClick"
+                ToolTipService.ToolTip="بازگشت به امروز">
+                <StackPanel Spacing="1">
+                    <TextBlock
+                        x:Name="TodayHeaderText"
+                        FontFamily="{StaticResource VazirMediumFont}"
+                        FontSize="14.5"
+                        Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    <TextBlock
+                        x:Name="TodaySubHeaderText"
+                        FontFamily="{StaticResource VazirFont}"
+                        FontSize="11"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </Button>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button
+                    x:Name="RefreshButton"
+                    Width="30"
+                    Height="30"
+                    Padding="0"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="OnRefreshEventsClick"
+                    ToolTipService.ToolTip="به‌روزرسانی مناسبت‌ها">
+                    <FontIcon Glyph="&#xE72C;" FontSize="12.5" />
+                </Button>
+                <Button
+                    x:Name="ConverterToggleButton"
+                    Height="30"
+                    Padding="10,0"
+                    FontFamily="{StaticResource VazirMediumFont}"
+                    FontSize="11.5"
+                    Content="تبدیل تاریخ"
+                    Click="OnToggleModeClick" />
+            </StackPanel>
+        </Grid>
+
+        <!-- Row 1: Subtle Hairline Divider -->
         <Border
-            CornerRadius="8"
-            BorderThickness="1"
-            BorderBrush="{ThemeResource SurfaceStrokeColorFlyoutBrush}"
-            Background="{ThemeResource AcrylicBackgroundFillColorDefaultBrush}">
+            Grid.Row="1"
+            Height="1"
+            Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-            <Grid Padding="14,12,14,12" RowSpacing="10">
+        <!-- Row 2A: Calendar View (sits directly on live translucent Acrylic backdrop) -->
+        <Grid
+            x:Name="CalendarViewPanel"
+            Grid.Row="2"
+            Padding="14,10,14,12"
+            RowSpacing="8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Month Navigation -->
+            <Grid Grid.Row="0" ColumnSpacing="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock
+                        x:Name="CurrentMonthTitle"
+                        FontFamily="{StaticResource VazirBoldFont}"
+                        FontSize="14.5"
+                        Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    <TextBlock
+                        x:Name="CurrentMonthSubtitle"
+                        FontFamily="{StaticResource VazirFont}"
+                        FontSize="10.5"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+
+                <Button
+                    Grid.Column="1"
+                    Height="28"
+                    Padding="9,0"
+                    FontFamily="{StaticResource VazirFont}"
+                    FontSize="11"
+                    Content="امروز"
+                    Click="OnTodayClick" />
+
+                <Button
+                    Grid.Column="2"
+                    Width="28"
+                    Height="28"
+                    Padding="0"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="OnPrevMonthClick"
+                    ToolTipService.ToolTip="ماه قبل">
+                    <FontIcon Glyph="&#xE70E;" FontSize="11.5" />
+                </Button>
+
+                <Button
+                    Grid.Column="3"
+                    Width="28"
+                    Height="28"
+                    Padding="0"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    Click="OnNextMonthClick"
+                    ToolTipService.ToolTip="ماه بعد">
+                    <FontIcon Glyph="&#xE70D;" FontSize="11.5" />
+                </Button>
+            </Grid>
+
+            <!-- Weekday Short Headers -->
+            <Grid x:Name="WeekdayHeaderGrid" Grid.Row="1" Margin="0,2,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+            </Grid>
+
+            <!-- 6x7 Calendar Days Grid (Perfect Circular Cells) -->
+            <Grid
+                x:Name="CalendarDaysGrid"
+                Grid.Row="2"
+                RowSpacing="2"
+                ColumnSpacing="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
+                    <RowDefinition Height="38" />
+                    <RowDefinition Height="38" />
+                    <RowDefinition Height="38" />
+                    <RowDefinition Height="38" />
+                    <RowDefinition Height="38" />
+                    <RowDefinition Height="38" />
                 </Grid.RowDefinitions>
+            </Grid>
 
-                <!-- Row 0: Top Header (Today Banner + Mode Switch) -->
-                <Grid Grid.Row="0" ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+            <!-- Selected Day Details: Quick Copy + Events + Notes -->
+            <ScrollViewer
+                Grid.Row="3"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="8" Padding="0,2,0,2">
 
-                    <Button
-                        Grid.Column="0"
-                        HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Left"
-                        Padding="6,4"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Click="OnTodayClick"
-                        ToolTipService.ToolTip="بازگشت به امروز">
-                        <StackPanel Spacing="2">
+                    <!-- Selected Date & Quick Copy Card -->
+                    <Border
+                        CornerRadius="6"
+                        Padding="10,8"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderThickness="1"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                        <StackPanel Spacing="5">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    x:Name="SelectedDayTitle"
+                                    Grid.Column="0"
+                                    FontFamily="{StaticResource VazirBoldFont}"
+                                    FontSize="12.5"
+                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                <TextBlock
+                                    x:Name="CopyFeedbackText"
+                                    Grid.Column="1"
+                                    FontFamily="{StaticResource VazirMediumFont}"
+                                    FontSize="11"
+                                    Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                    Visibility="Collapsed"
+                                    Text="کپی شد ✓" />
+                            </Grid>
+
                             <TextBlock
-                                x:Name="TodayHeaderText"
-                                FontFamily="{StaticResource VazirBoldFont}"
-                                FontSize="15"
-                                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                            <TextBlock
-                                x:Name="TodaySubHeaderText"
+                                x:Name="SelectedDayEquivalents"
                                 FontFamily="{StaticResource VazirFont}"
                                 FontSize="11"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                    </Button>
 
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                        <Button
-                            x:Name="RefreshButton"
-                            Width="32"
-                            Height="32"
-                            Padding="0"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Click="OnRefreshEventsClick"
-                            ToolTipService.ToolTip="به‌روزرسانی مناسبت‌ها از time.ir">
-                            <FontIcon Glyph="&#xE72C;" FontSize="13" />
-                        </Button>
-                        <Button
-                            x:Name="ConverterToggleButton"
-                            Height="32"
-                            Padding="10,0"
-                            FontFamily="{StaticResource VazirMediumFont}"
-                            FontSize="12"
-                            Content="تبدیل تاریخ"
-                            Click="OnToggleModeClick" />
-                    </StackPanel>
-                </Grid>
+                            <Grid ColumnSpacing="4" Margin="0,2,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
 
-                <!-- Row 1: Subtle Divider -->
-                <Border
-                    Grid.Row="1"
-                    Height="1"
-                    Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-
-                <!-- Row 2A: Calendar View -->
-                <Grid
-                    x:Name="CalendarViewPanel"
-                    Grid.Row="2"
-                    RowSpacing="8">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <!-- Month Navigation -->
-                    <Grid Grid.Row="0" ColumnSpacing="6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                            <TextBlock
-                                x:Name="CurrentMonthTitle"
-                                FontFamily="{StaticResource VazirBoldFont}"
-                                FontSize="15"
-                                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                            <TextBlock
-                                x:Name="CurrentMonthSubtitle"
-                                FontFamily="{StaticResource VazirFont}"
-                                FontSize="10.5"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-
-                        <Button
-                            Grid.Column="1"
-                            Height="30"
-                            Padding="10,0"
-                            FontFamily="{StaticResource VazirFont}"
-                            FontSize="11.5"
-                            Content="امروز"
-                            Click="OnTodayClick" />
-
-                        <Button
-                            Grid.Column="2"
-                            Width="30"
-                            Height="30"
-                            Padding="0"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Click="OnPrevMonthClick"
-                            ToolTipService.ToolTip="ماه قبل">
-                            <FontIcon Glyph="&#xE70E;" FontSize="12" />
-                        </Button>
-
-                        <Button
-                            Grid.Column="3"
-                            Width="30"
-                            Height="30"
-                            Padding="0"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Click="OnNextMonthClick"
-                            ToolTipService.ToolTip="ماه بعد">
-                            <FontIcon Glyph="&#xE70D;" FontSize="12" />
-                        </Button>
-                    </Grid>
-
-                    <!-- Weekday Short Headers -->
-                    <Grid x:Name="WeekdayHeaderGrid" Grid.Row="1" Margin="0,2,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                    </Grid>
-
-                    <!-- 6x7 Calendar Days Grid -->
-                    <Grid
-                        x:Name="CalendarDaysGrid"
-                        Grid.Row="2"
-                        RowSpacing="2"
-                        ColumnSpacing="2">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="38" />
-                            <RowDefinition Height="38" />
-                            <RowDefinition Height="38" />
-                            <RowDefinition Height="38" />
-                            <RowDefinition Height="38" />
-                            <RowDefinition Height="38" />
-                        </Grid.RowDefinitions>
-                    </Grid>
-
-                    <!-- Selected Day Details: Copy + Events + Notes -->
-                    <ScrollViewer
-                        Grid.Row="3"
-                        VerticalScrollBarVisibility="Auto"
-                        HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel Spacing="10" Padding="0,2,0,4">
-
-                            <!-- Selected Date & Quick Copy Card -->
-                            <Border
-                                CornerRadius="8"
-                                Padding="10,8"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                BorderThickness="1"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                                <StackPanel Spacing="6">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock
-                                            x:Name="SelectedDayTitle"
-                                            Grid.Column="0"
-                                            FontFamily="{StaticResource VazirBoldFont}"
-                                            FontSize="13"
-                                            Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                        <TextBlock
-                                            x:Name="CopyFeedbackText"
-                                            Grid.Column="1"
-                                            FontFamily="{StaticResource VazirMediumFont}"
-                                            FontSize="11"
-                                            Foreground="{ThemeResource SystemFillColorSuccessBrush}"
-                                            Visibility="Collapsed"
-                                            Text="کپی شد ✓" />
-                                    </Grid>
-
-                                    <TextBlock
-                                        x:Name="SelectedDayEquivalents"
-                                        FontFamily="{StaticResource VazirFont}"
-                                        FontSize="11.5"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                                    <Grid ColumnSpacing="4" Margin="0,2,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <Button
-                                            Grid.Column="0"
-                                            HorizontalAlignment="Stretch"
-                                            Padding="4,5"
-                                            FontFamily="{StaticResource VazirFont}"
-                                            FontSize="11"
-                                            Content="شمسی"
-                                            Click="OnCopySelectedNumericClick"
-                                            ToolTipService.ToolTip="کپی تاریخ شمسی عددی" />
-                                        <Button
-                                            Grid.Column="1"
-                                            HorizontalAlignment="Stretch"
-                                            Padding="4,5"
-                                            FontFamily="{StaticResource VazirFont}"
-                                            FontSize="11"
-                                            Content="متنی"
-                                            Click="OnCopySelectedLongClick"
-                                            ToolTipService.ToolTip="کپی تاریخ شمسی با حروف" />
-                                        <Button
-                                            Grid.Column="2"
-                                            HorizontalAlignment="Stretch"
-                                            Padding="4,5"
-                                            FontFamily="{StaticResource VazirFont}"
-                                            FontSize="11"
-                                            Content="میلادی"
-                                            Click="OnCopySelectedGregorianClick"
-                                            ToolTipService.ToolTip="کپی تاریخ میلادی" />
-                                        <Button
-                                            Grid.Column="3"
-                                            HorizontalAlignment="Stretch"
-                                            Padding="4,5"
-                                            FontFamily="{StaticResource VazirFont}"
-                                            FontSize="11"
-                                            Content="قمری"
-                                            Click="OnCopySelectedHijriClick"
-                                            ToolTipService.ToolTip="کپی تاریخ قمری" />
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Events Card -->
-                            <Border
-                                CornerRadius="8"
-                                Padding="10,8"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                BorderThickness="1"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                                <StackPanel Spacing="6">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock
-                                            Grid.Column="0"
-                                            Text="مناسبت‌های روز"
-                                            FontFamily="{StaticResource VazirBoldFont}"
-                                            FontSize="12.5"
-                                            Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                        <TextBlock
-                                            x:Name="EventsSyncStatusText"
-                                            Grid.Column="1"
-                                            FontFamily="{StaticResource VazirFont}"
-                                            FontSize="10.5"
-                                            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                                    </Grid>
-
-                                    <StackPanel x:Name="SelectedDayEventsPanel" Spacing="5" />
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Daily Notes / Reminders Card -->
-                            <Border
-                                CornerRadius="8"
-                                Padding="10,8"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                BorderThickness="1"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                                <StackPanel Spacing="6">
-                                    <TextBlock
-                                        Text="یادداشت‌های من"
-                                        FontFamily="{StaticResource VazirBoldFont}"
-                                        FontSize="12.5"
-                                        Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-
-                                    <StackPanel x:Name="SelectedDayNotesPanel" Spacing="4" />
-
-                                    <Grid ColumnSpacing="6" Margin="0,2,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <TextBox
-                                            x:Name="NewNoteTextBox"
-                                            Grid.Column="0"
-                                            FontFamily="{StaticResource VazirFont}"
-                                            FontSize="12"
-                                            PlaceholderText="یادداشت جدید برای این روز..."
-                                            KeyDown="OnNewNoteKeyDown" />
-
-                                        <Button
-                                            Grid.Column="1"
-                                            Style="{StaticResource AccentButtonStyle}"
-                                            Height="32"
-                                            Padding="12,0"
-                                            FontFamily="{StaticResource VazirMediumFont}"
-                                            FontSize="12"
-                                            Content="افزودن"
-                                            Click="OnAddNoteClick" />
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </ScrollViewer>
-                </Grid>
-
-                <!-- Row 2B: Date Converter View -->
-                <ScrollViewer
-                    x:Name="ConverterViewPanel"
-                    Grid.Row="2"
-                    Visibility="Collapsed"
-                    VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="12" Padding="0,4">
-                        <Border
-                            CornerRadius="8"
-                            Padding="12"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderThickness="1"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
-                            <StackPanel Spacing="10">
-                                <TextBlock
-                                    Text="تبدیل تاریخ (شمسی، میلادی و قمری)"
-                                    FontFamily="{StaticResource VazirBoldFont}"
-                                    FontSize="13.5" />
-
-                                <ComboBox
-                                    x:Name="ConverterSourceCombo"
+                                <Button
+                                    Grid.Column="0"
                                     HorizontalAlignment="Stretch"
+                                    Padding="4,4"
                                     FontFamily="{StaticResource VazirFont}"
-                                    SelectedIndex="0"
-                                    SelectionChanged="OnConverterSourceChanged">
-                                    <ComboBoxItem Content="از تاریخ شمسی" />
-                                    <ComboBoxItem Content="از تاریخ میلادی" />
-                                    <ComboBoxItem Content="از تاریخ قمری" />
-                                </ComboBox>
+                                    FontSize="11"
+                                    Content="شمسی"
+                                    Click="OnCopySelectedNumericClick"
+                                    ToolTipService.ToolTip="کپی تاریخ شمسی عددی" />
+                                <Button
+                                    Grid.Column="1"
+                                    HorizontalAlignment="Stretch"
+                                    Padding="4,4"
+                                    FontFamily="{StaticResource VazirFont}"
+                                    FontSize="11"
+                                    Content="متنی"
+                                    Click="OnCopySelectedLongClick"
+                                    ToolTipService.ToolTip="کپی تاریخ شمسی با حروف" />
+                                <Button
+                                    Grid.Column="2"
+                                    HorizontalAlignment="Stretch"
+                                    Padding="4,4"
+                                    FontFamily="{StaticResource VazirFont}"
+                                    FontSize="11"
+                                    Content="میلادی"
+                                    Click="OnCopySelectedGregorianClick"
+                                    ToolTipService.ToolTip="کپی تاریخ میلادی" />
+                                <Button
+                                    Grid.Column="3"
+                                    HorizontalAlignment="Stretch"
+                                    Padding="4,4"
+                                    FontFamily="{StaticResource VazirFont}"
+                                    FontSize="11"
+                                    Content="قمری"
+                                    Click="OnCopySelectedHijriClick"
+                                    ToolTipService.ToolTip="کپی تاریخ قمری" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
 
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <TextBox
-                                        x:Name="ConvYearBox"
-                                        Grid.Column="0"
-                                        Header="سال"
-                                        FontFamily="{StaticResource VazirFont}"
-                                        PlaceholderText="۱۴۰۵" />
-                                    <TextBox
-                                        x:Name="ConvMonthBox"
-                                        Grid.Column="1"
-                                        Header="ماه"
-                                        FontFamily="{StaticResource VazirFont}"
-                                        PlaceholderText="۹" />
-                                    <TextBox
-                                        x:Name="ConvDayBox"
-                                        Grid.Column="2"
-                                        Header="روز"
-                                        FontFamily="{StaticResource VazirFont}"
-                                        PlaceholderText="۲۰" />
-                                </Grid>
-
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Button
-                                        Grid.Column="0"
-                                        Style="{StaticResource AccentButtonStyle}"
-                                        HorizontalAlignment="Stretch"
-                                        FontFamily="{StaticResource VazirMediumFont}"
-                                        Content="تبدیل کن"
-                                        Click="OnConvertDateClick" />
-                                    <Button
-                                        Grid.Column="1"
-                                        FontFamily="{StaticResource VazirFont}"
-                                        Content="تاریخ امروز"
-                                        Click="OnConverterResetTodayClick" />
-                                </Grid>
-
+                    <!-- Events Card -->
+                    <Border
+                        CornerRadius="6"
+                        Padding="10,8"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderThickness="1"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                        <StackPanel Spacing="5">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
                                 <TextBlock
-                                    x:Name="ConverterErrorText"
+                                    Grid.Column="0"
+                                    Text="مناسبت‌های روز"
+                                    FontFamily="{StaticResource VazirBoldFont}"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                <TextBlock
+                                    x:Name="EventsSyncStatusText"
+                                    Grid.Column="1"
+                                    FontFamily="{StaticResource VazirFont}"
+                                    FontSize="10"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                            </Grid>
+
+                            <StackPanel x:Name="SelectedDayEventsPanel" Spacing="4" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Daily Notes / Reminders Card -->
+                    <Border
+                        CornerRadius="6"
+                        Padding="10,8"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderThickness="1"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                        <StackPanel Spacing="5">
+                            <TextBlock
+                                Text="یادداشت‌های من"
+                                FontFamily="{StaticResource VazirBoldFont}"
+                                FontSize="12"
+                                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+
+                            <StackPanel x:Name="SelectedDayNotesPanel" Spacing="4" />
+
+                            <Grid ColumnSpacing="6" Margin="0,2,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBox
+                                    x:Name="NewNoteTextBox"
+                                    Grid.Column="0"
                                     FontFamily="{StaticResource VazirFont}"
                                     FontSize="11.5"
-                                    Foreground="{ThemeResource HolidayForegroundBrush}"
-                                    Visibility="Collapsed" />
-                            </StackPanel>
-                        </Border>
+                                    PlaceholderText="یادداشت جدید برای این روز..."
+                                    KeyDown="OnNewNoteKeyDown" />
 
-                        <!-- Conversion Output Card -->
-                        <Border
-                            x:Name="ConverterResultCard"
-                            CornerRadius="8"
-                            Padding="12"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderThickness="1"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            Visibility="Collapsed">
-                            <StackPanel Spacing="10">
-                                <TextBlock
-                                    x:Name="ConvWeekdayResult"
-                                    FontFamily="{StaticResource VazirBoldFont}"
-                                    FontSize="14"
-                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                <Button
+                                    Grid.Column="1"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Height="32"
+                                    Padding="12,0"
+                                    FontFamily="{StaticResource VazirMediumFont}"
+                                    FontSize="11.5"
+                                    Content="افزودن"
+                                    Click="OnAddNoteClick" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
 
-                                <Grid ColumnSpacing="6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0">
-                                        <TextBlock Text="شمسی" FontFamily="{StaticResource VazirFont}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock x:Name="ConvJalaliResult" FontFamily="{StaticResource VazirMediumFont}" FontSize="13" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Padding="8,4" FontFamily="{StaticResource VazirFont}" FontSize="11" Content="کپی" Click="OnCopyConvJalaliClick" />
-                                </Grid>
+        <!-- Row 2B: Date Converter View -->
+        <ScrollViewer
+            x:Name="ConverterViewPanel"
+            Grid.Row="2"
+            Padding="14,10,14,12"
+            Visibility="Collapsed"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="10">
+                <Border
+                    CornerRadius="6"
+                    Padding="12"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderThickness="1"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                    <StackPanel Spacing="10">
+                        <TextBlock
+                            Text="تبدیل تاریخ (شمسی، میلادی و قمری)"
+                            FontFamily="{StaticResource VazirBoldFont}"
+                            FontSize="13" />
 
-                                <Grid ColumnSpacing="6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0">
-                                        <TextBlock Text="میلادی" FontFamily="{StaticResource VazirFont}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock x:Name="ConvGregorianResult" FontFamily="{StaticResource VazirMediumFont}" FontSize="13" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Padding="8,4" FontFamily="{StaticResource VazirFont}" FontSize="11" Content="کپی" Click="OnCopyConvGregorianClick" />
-                                </Grid>
+                        <ComboBox
+                            x:Name="ConverterSourceCombo"
+                            HorizontalAlignment="Stretch"
+                            FontFamily="{StaticResource VazirFont}"
+                            SelectedIndex="0"
+                            SelectionChanged="OnConverterSourceChanged">
+                            <ComboBoxItem Content="از تاریخ شمسی" />
+                            <ComboBoxItem Content="از تاریخ میلادی" />
+                            <ComboBoxItem Content="از تاریخ قمری" />
+                        </ComboBox>
 
-                                <Grid ColumnSpacing="6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0">
-                                        <TextBlock Text="قمری" FontFamily="{StaticResource VazirFont}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock x:Name="ConvHijriResult" FontFamily="{StaticResource VazirMediumFont}" FontSize="13" />
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Padding="8,4" FontFamily="{StaticResource VazirFont}" FontSize="11" Content="کپی" Click="OnCopyConvHijriClick" />
-                                </Grid>
-                            </StackPanel>
-                        </Border>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBox
+                                x:Name="ConvYearBox"
+                                Grid.Column="0"
+                                Header="سال"
+                                FontFamily="{StaticResource VazirFont}"
+                                PlaceholderText="۱۴۰۵" />
+                            <TextBox
+                                x:Name="ConvMonthBox"
+                                Grid.Column="1"
+                                Header="ماه"
+                                FontFamily="{StaticResource VazirFont}"
+                                PlaceholderText="۹" />
+                            <TextBox
+                                x:Name="ConvDayBox"
+                                Grid.Column="2"
+                                Header="روز"
+                                FontFamily="{StaticResource VazirFont}"
+                                PlaceholderText="۲۰" />
+                        </Grid>
+
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button
+                                Grid.Column="0"
+                                Style="{StaticResource AccentButtonStyle}"
+                                HorizontalAlignment="Stretch"
+                                FontFamily="{StaticResource VazirMediumFont}"
+                                Content="تبدیل کن"
+                                Click="OnConvertDateClick" />
+                            <Button
+                                Grid.Column="1"
+                                FontFamily="{StaticResource VazirFont}"
+                                Content="تاریخ امروز"
+                                Click="OnConverterResetTodayClick" />
+                        </Grid>
+
+                        <TextBlock
+                            x:Name="ConverterErrorText"
+                            FontFamily="{StaticResource VazirFont}"
+                            FontSize="11.5"
+                            Foreground="{ThemeResource HolidayForegroundBrush}"
+                            Visibility="Collapsed" />
                     </StackPanel>
-                </ScrollViewer>
-            </Grid>
-        </Border>
+                </Border>
+
+                <!-- Conversion Output Card -->
+                <Border
+                    x:Name="ConverterResultCard"
+                    CornerRadius="6"
+                    Padding="12"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderThickness="1"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    Visibility="Collapsed">
+                    <StackPanel Spacing="10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="ConvWeekdayResult"
+                                Grid.Column="0"
+                                FontFamily="{StaticResource VazirBoldFont}"
+                                FontSize="13.5"
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                            <TextBlock
+                                x:Name="ConverterCopyFeedbackText"
+                                Grid.Column="1"
+                                FontFamily="{StaticResource VazirMediumFont}"
+                                FontSize="11"
+                                Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                Visibility="Collapsed"
+                                Text="کپی شد ✓" />
+                        </Grid>
+
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="شمسی" FontFamily="{StaticResource VazirFont}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="ConvJalaliResult" FontFamily="{StaticResource VazirMediumFont}" FontSize="12.5" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Padding="8,4" FontFamily="{StaticResource VazirFont}" FontSize="11" Content="کپی" Click="OnCopyConvJalaliClick" />
+                        </Grid>
+
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="میلادی" FontFamily="{StaticResource VazirFont}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="ConvGregorianResult" FontFamily="{StaticResource VazirMediumFont}" FontSize="12.5" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Padding="8,4" FontFamily="{StaticResource VazirFont}" FontSize="11" Content="کپی" Click="OnCopyConvGregorianClick" />
+                        </Grid>
+
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="قمری" FontFamily="{StaticResource VazirFont}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="ConvHijriResult" FontFamily="{StaticResource VazirMediumFont}" FontSize="12.5" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Padding="8,4" FontFamily="{StaticResource VazirFont}" FontSize="11" Content="کپی" Click="OnCopyConvHijriClick" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
     </Grid>
 </Window>

@@ -1,7 +1,5 @@
-using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using HtmlAgilityPack;
 using ShamsiTray.Helpers;
 using ShamsiTray.Models;
 
@@ -12,23 +10,23 @@ public sealed partial class TimeIrService
     private readonly DatabaseService _db;
     private readonly HttpClient _http;
 
-    // Regex to detect Gregorian/international-only dates inside parentheses like [ 25 December ]
+    // Detects purely Gregorian/international events like "[ 25 December ]"
     [GeneratedRegex(@"\[\s*\d+\s+[A-Za-z]+\s*\]", RegexOptions.Compiled)]
     private static partial Regex GregorianTagRegex();
 
-    [GeneratedRegex(@"^\s*([۰-۹0-9]{1,2})\s+(\S+)\s+(.+)$", RegexOptions.Compiled)]
-    private static partial Regex EventLineRegex();
+    // Strips leading "1 فروردین " prefix from pipe2time.ir text field
+    [GeneratedRegex(@"^\s*[۰-۹0-9]{1,2}\s+\S+\s+", RegexOptions.Compiled)]
+    private static partial Regex LeadingDatePrefixRegex();
 
     public TimeIrService(DatabaseService db)
     {
         _db = db;
         _http = new HttpClient
         {
-            Timeout = TimeSpan.FromSeconds(8)
+            Timeout = TimeSpan.FromSeconds(10)
         };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-        _http.DefaultRequestHeaders.AcceptLanguage.ParseAdd("fa-IR,fa;q=0.9,en;q=0.5");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("ShamsiTray/1.0 (Windows 11 WinUI3)");
+        _http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     }
 
     public List<CalendarEventItem> GetCachedMonth(int year, int month)
@@ -55,13 +53,13 @@ public sealed partial class TimeIrService
             return (cached, false);
         }
 
-        // Try direct time.ir first
-        var fetched = await TryFetchDirectTimeIrAsync(year, month, ct);
+        // Source 1: pipe2time.ir JSON mirror (sourced directly from time.ir, covers 1390-1410)
+        var fetched = await TryFetchPipe2TimeIrAsync(year, month, ct);
 
-        // Fallback to pipe2time.ir JSON mirror (sourced from time.ir)
+        // Source 2: pnldev.com live Iranian Jalali Calendar API
         if (fetched is null || fetched.Count == 0)
         {
-            fetched = await TryFetchPipe2TimeIrFallbackAsync(year, month, ct);
+            fetched = await TryFetchPnlDevAsync(year, month, ct);
         }
 
         if (fetched is not null && fetched.Count > 0)
@@ -70,64 +68,96 @@ public sealed partial class TimeIrService
             return (fetched, true);
         }
 
-        // Offline or network error: return whatever is in SQLite cache
         return (cached, false);
     }
 
-    private async Task<List<CalendarEventItem>?> TryFetchDirectTimeIrAsync(int year, int month, CancellationToken ct)
+    private async Task<List<CalendarEventItem>?> TryFetchPipe2TimeIrAsync(int year, int month, CancellationToken ct)
     {
         try
         {
-            string url = $"https://www.time.ir/fa/event/list/0/{year}/{month}";
+            string url = $"https://hmarzban.github.io/pipe2time.ir/api/{year}/index.json";
             using var response = await _http.GetAsync(url, ct);
             if (!response.IsSuccessStatusCode) return null;
 
-            string html = await response.Content.ReadAsStringAsync(ct);
-            if (string.IsNullOrWhiteSpace(html)) return null;
+            string json = await response.Content.ReadAsStringAsync(ct);
+            using var doc = JsonDocument.Parse(json);
 
-            var doc = new HtmlDocument();
-            doc.LoadHtml(html);
+            JsonElement monthsArray;
+            if (doc.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                monthsArray = doc.RootElement;
+            }
+            else if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                     doc.RootElement.TryGetProperty(year.ToString(), out var yearProp) &&
+                     yearProp.ValueKind == JsonValueKind.Array)
+            {
+                monthsArray = yearProp;
+            }
+            else
+            {
+                return null;
+            }
 
-            var nodes = doc.DocumentNode.SelectNodes("//ul[contains(@class,'list-unstyled')]//li");
-            if (nodes is null || nodes.Count == 0) return null;
+            if (month < 1 || month > monthsArray.GetArrayLength()) return null;
+
+            var monthElement = monthsArray[month - 1];
+            if (!monthElement.TryGetProperty("events", out var eventsEl) ||
+                eventsEl.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
 
             var results = new List<CalendarEventItem>();
-            string expectedMonthName = PersianHelper.JalaliMonths[month - 1];
-
-            foreach (var li in nodes)
+            foreach (var item in eventsEl.EnumerateArray())
             {
-                string rawText = WebUtility.HtmlDecode(li.InnerText ?? string.Empty);
-                rawText = Regex.Replace(rawText, @"\s+", " ").Trim();
+                string rawText = string.Empty;
+                if (item.TryGetProperty("text", out var txtEl))
+                    rawText = (txtEl.GetString() ?? string.Empty).Trim();
+                else if (item.TryGetProperty("title", out var tEl))
+                    rawText = (tEl.GetString() ?? string.Empty).Trim();
+                else if (item.TryGetProperty("description", out var dEl))
+                    rawText = (dEl.GetString() ?? string.Empty).Trim();
+
                 if (string.IsNullOrWhiteSpace(rawText)) continue;
 
-                bool isHoliday = li.GetAttributeValue("class", string.Empty)
-                    .Contains("eventHoliday", StringComparison.OrdinalIgnoreCase);
+                bool isHoliday =
+                    (item.TryGetProperty("isHoliday", out var h1) && h1.ValueKind == JsonValueKind.True) ||
+                    (item.TryGetProperty("holiday", out var h2) && h2.ValueKind == JsonValueKind.True);
 
-                // Skip purely Gregorian/international events unless they are official holidays
+                // Keep only Shamsi & Qamari events (skip purely Gregorian international events unless official holiday)
                 if (!isHoliday && GregorianTagRegex().IsMatch(rawText))
                 {
                     continue;
                 }
 
-                var match = EventLineRegex().Match(rawText);
-                if (!match.Success) continue;
+                int day = 0;
+                if (item.TryGetProperty("jDay", out var jDayEl))
+                {
+                    if (jDayEl.ValueKind == JsonValueKind.Number)
+                        day = jDayEl.GetInt32();
+                    else if (jDayEl.ValueKind == JsonValueKind.String)
+                        int.TryParse(PersianHelper.ToEnglishDigits(jDayEl.GetString() ?? ""), out day);
+                }
+                else if (item.TryGetProperty("day", out var dayEl))
+                {
+                    if (dayEl.ValueKind == JsonValueKind.Number)
+                        day = dayEl.GetInt32();
+                    else if (dayEl.ValueKind == JsonValueKind.String)
+                        int.TryParse(PersianHelper.ToEnglishDigits(dayEl.GetString() ?? ""), out day);
+                }
 
-                string dayStr = PersianHelper.ToEnglishDigits(match.Groups[1].Value);
-                string monthWord = match.Groups[2].Value.Trim();
-                string title = match.Groups[3].Value.Trim();
+                if (day < 1 || day > 31) continue;
 
-                if (!int.TryParse(dayStr, out int day) || day < 1 || day > 31) continue;
+                string cleanTitle = LeadingDatePrefixRegex().Replace(rawText, string.Empty).Trim();
+                if (string.IsNullOrWhiteSpace(cleanTitle)) cleanTitle = rawText;
 
-                // Ensure the line belongs to the requested Persian month
-                if (!monthWord.Contains(expectedMonthName, StringComparison.Ordinal)) continue;
-
-                bool isQamari = title.Contains('[') && title.Contains(']');
+                bool isQamari = cleanTitle.Contains('[') && cleanTitle.Contains(']');
                 results.Add(new CalendarEventItem
                 {
                     Year = year,
                     Month = month,
                     Day = day,
-                    Title = PersianHelper.ToPersianDigits(title),
+                    Title = PersianHelper.ToPersianDigits(cleanTitle),
                     IsHoliday = isHoliday,
                     CalendarType = isQamari ? "Qamari" : "Shamsi"
                 });
@@ -141,67 +171,61 @@ public sealed partial class TimeIrService
         }
     }
 
-    private async Task<List<CalendarEventItem>?> TryFetchPipe2TimeIrFallbackAsync(int year, int month, CancellationToken ct)
+    private async Task<List<CalendarEventItem>?> TryFetchPnlDevAsync(int year, int month, CancellationToken ct)
     {
         try
         {
-            string url = $"https://hmarzban.github.io/pipe2time.ir/api/{year}/index.json";
+            string url = $"https://pnldev.com/api/calender?year={year}&month={month}";
             using var response = await _http.GetAsync(url, ct);
             if (!response.IsSuccessStatusCode) return null;
 
             string json = await response.Content.ReadAsStringAsync(ct);
             using var doc = JsonDocument.Parse(json);
 
-            if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
-            if (month < 1 || month > doc.RootElement.GetArrayLength()) return null;
-
-            var monthElement = doc.RootElement[month - 1];
-            if (!monthElement.TryGetProperty("events", out var eventsEl) ||
-                eventsEl.ValueKind != JsonValueKind.Array)
+            if (!doc.RootElement.TryGetProperty("result", out var resultEl) ||
+                resultEl.ValueKind != JsonValueKind.Object)
             {
                 return null;
             }
 
             var results = new List<CalendarEventItem>();
-            foreach (var item in eventsEl.EnumerateArray())
+
+            foreach (var dayProp in resultEl.EnumerateObject())
             {
-                string title = item.TryGetProperty("title", out var t) ? (t.GetString() ?? string.Empty).Trim() :
-                               item.TryGetProperty("description", out var d) ? (d.GetString() ?? string.Empty).Trim() :
-                               string.Empty;
-
-                if (string.IsNullOrWhiteSpace(title)) continue;
-
-                bool isHoliday =
-                    (item.TryGetProperty("isHoliday", out var h1) && h1.ValueKind == JsonValueKind.True) ||
-                    (item.TryGetProperty("holiday", out var h2) && h2.ValueKind == JsonValueKind.True);
-
-                // Filter out purely Gregorian events unless official holiday
-                if (!isHoliday && GregorianTagRegex().IsMatch(title))
+                if (!int.TryParse(PersianHelper.ToEnglishDigits(dayProp.Name), out int day) ||
+                    day < 1 || day > 31)
                 {
                     continue;
                 }
 
-                int day = 0;
-                if (item.TryGetProperty("day", out var dayEl))
+                var dayObj = dayProp.Value;
+                if (dayObj.ValueKind != JsonValueKind.Object) continue;
+
+                bool isHoliday = dayObj.TryGetProperty("holiday", out var holEl) &&
+                                 holEl.ValueKind == JsonValueKind.True;
+
+                if (dayObj.TryGetProperty("event", out var evArr) && evArr.ValueKind == JsonValueKind.Array)
                 {
-                    if (dayEl.ValueKind == JsonValueKind.Number)
-                        day = dayEl.GetInt32();
-                    else if (dayEl.ValueKind == JsonValueKind.String)
-                        int.TryParse(PersianHelper.ToEnglishDigits(dayEl.GetString() ?? ""), out day);
+                    foreach (var evItem in evArr.EnumerateArray())
+                    {
+                        string title = evItem.ValueKind == JsonValueKind.String
+                            ? (evItem.GetString() ?? string.Empty).Trim()
+                            : (evItem.TryGetProperty("title", out var t) ? (t.GetString() ?? string.Empty).Trim() : string.Empty);
+
+                        if (string.IsNullOrWhiteSpace(title)) continue;
+                        if (!isHoliday && GregorianTagRegex().IsMatch(title)) continue;
+
+                        results.Add(new CalendarEventItem
+                        {
+                            Year = year,
+                            Month = month,
+                            Day = day,
+                            Title = PersianHelper.ToPersianDigits(title),
+                            IsHoliday = isHoliday,
+                            CalendarType = "Shamsi"
+                        });
+                    }
                 }
-
-                if (day < 1 || day > 31) continue;
-
-                bool isQamari = title.Contains('[') && title.Contains(']');
-                results.Add(new CalendarEventItem
-                {
-                    Year = year,
-                    Month = month,
-                    Day = day,
-                    Title = PersianHelper.ToPersianDigits(title),
-                    IsHoliday = isHoliday,
-                    CalendarType = isQamari ? "Qamari" : "Shamsi"
-                });
             }
 
             return results;

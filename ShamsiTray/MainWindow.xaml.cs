@@ -19,8 +19,8 @@ namespace ShamsiTray;
 
 public sealed partial class MainWindow : Window
 {
-    private const int FlyoutWidthDip = 368;
-    private const int FlyoutHeightDip = 610;
+    private const int FlyoutWidthDip = 358;
+    private const int FlyoutHeightDip = 640;
 
     private readonly DatabaseService _db;
     private readonly TimeIrService _timeIr;
@@ -48,10 +48,11 @@ public sealed partial class MainWindow : Window
         _db = new DatabaseService();
         _timeIr = new TimeIrService(_db);
 
-        // Windows 11 Acrylic Glass Flyout
+        // True Windows 11 Translucent Acrylic Glass Flyout
+        ExtendsContentIntoTitleBar = true;
         SystemBackdrop = new DesktopAcrylicBackdrop();
 
-        // Configure frameless, always-on-top, rounded Windows 11 Flyout
+        // Native Windows 11 rounded corners + subtle theme border + no title bar
         WindowHelper.ConfigureFlyoutChrome(this);
         WindowHelper.PositionBottomRightFlyout(this, FlyoutWidthDip, FlyoutHeightDip);
 
@@ -68,7 +69,7 @@ public sealed partial class MainWindow : Window
         Closed += OnWindowClosed;
         _uiSettings.ColorValuesChanged += OnSystemColorValuesChanged;
 
-        // Initialize Tray Icon (dynamic Persian day number)
+        // Initialize Tray Icon (large crisp dynamic Persian day number)
         UpdateTrayIcon(force: true);
         TrayIcon.ForceCreate();
 
@@ -92,7 +93,7 @@ public sealed partial class MainWindow : Window
         _ = LoadMonthAsync(_displayYear, _displayMonth, forceRefresh: false);
         _ = RefreshStartupToggleStateAsync();
 
-        // Start hidden in the System Tray (or show briefly? Hide immediately so it sits cleanly in tray)
+        // Start hidden in the System Tray
         HideFlyoutInternal();
     }
 
@@ -120,12 +121,16 @@ public sealed partial class MainWindow : Window
 
     private void OnSystemColorValuesChanged(UISettings sender, object args)
     {
-        DispatcherQueue.TryEnqueue(() => UpdateTrayIcon(force: true));
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            WindowHelper.ApplyDwmFlyoutStyling(this);
+            UpdateTrayIcon(force: true);
+            RenderCalendarGrid();
+        });
     }
 
     private void ToggleFlyout()
     {
-        // Prevent immediate reopen if user clicked the tray icon while flyout just deactivated
         if (!_isVisible && (DateTime.UtcNow - _lastHideUtc).TotalMilliseconds < 250)
         {
             return;
@@ -144,6 +149,7 @@ public sealed partial class MainWindow : Window
     private void ShowFlyoutInternal()
     {
         UpdateTodayHeader();
+        WindowHelper.ApplyDwmFlyoutStyling(this);
         WindowHelper.PositionBottomRightFlyout(this, FlyoutWidthDip, FlyoutHeightDip);
         WindowHelper.ShowAndFocus(this);
         _isVisible = true;
@@ -159,7 +165,7 @@ public sealed partial class MainWindow : Window
     private void UpdateTrayIcon(bool force = false)
     {
         var today = DateTime.Today;
-        var (y, m, d) = PersianHelper.ToJalali(today);
+        var (_, _, d) = PersianHelper.ToJalali(today);
 
         if (!force && d == _lastTrayJalaliDay) return;
         _lastTrayJalaliDay = d;
@@ -167,9 +173,11 @@ public sealed partial class MainWindow : Window
         string persianDay = PersianHelper.ToPersianDigits(d);
         bool isLightTaskbar = ThemeHelper.IsSystemTaskbarLight();
 
+        // Large bold font inside 128x128 canvas so it matches Windows 11 taskbar icon scale
+        DynamicDayIcon.Size = 128;
         DynamicDayIcon.Text = persianDay;
         DynamicDayIcon.Foreground = new SolidColorBrush(isLightTaskbar ? Colors.Black : Colors.White);
-        DynamicDayIcon.FontSize = persianDay.Length > 1 ? 34 : 38;
+        DynamicDayIcon.FontSize = persianDay.Length > 1 ? 82 : 96;
         DynamicDayIcon.FontWeight = FontWeights.Bold;
 
         TrayIcon.ToolTipText = $"{PersianHelper.FormatJalaliLong(today)}\n{PersianHelper.FormatGregorianIso(today)}";
@@ -185,7 +193,7 @@ public sealed partial class MainWindow : Window
     private void BuildWeekdayHeaders()
     {
         WeekdayHeaderGrid.Children.Clear();
-        var font = (FontFamily)Application.Current.Resources["VazirMediumFont"];
+        var font = (FontFamily)Application.Current.Resources["VazirBoldFont"];
 
         for (int i = 0; i < 7; i++)
         {
@@ -216,13 +224,13 @@ public sealed partial class MainWindow : Window
         CurrentMonthTitle.Text = $"{PersianHelper.JalaliMonths[month - 1]} {PersianHelper.ToPersianDigits(year)}";
         CurrentMonthSubtitle.Text = PersianHelper.FormatMonthSubtitle(year, month);
 
-        // 1. Immediately render from SQLite cache so UI is instant even offline
+        // 1. Immediately render from SQLite cache
         _currentMonthEvents = _timeIr.GetCachedMonth(year, month);
         EventsSyncStatusText.Text = _currentMonthEvents.Count > 0 ? "کش محلی" : "در حال دریافت...";
         RenderCalendarGrid();
         RenderSelectedDayDetails();
 
-        // 2. Refresh from time.ir in background if needed / online
+        // 2. Refresh online in background
         try
         {
             var (events, updated) = await _timeIr.GetOrRefreshMonthAsync(year, month, forceRefresh, ct);
@@ -230,8 +238,8 @@ public sealed partial class MainWindow : Window
 
             _currentMonthEvents = events;
             EventsSyncStatusText.Text = updated
-                ? "به‌روزرسانی از time.ir"
-                : (events.Count > 0 ? "ذخیره‌شده (آفلاین)" : "آفلاین");
+                ? "به‌روزرسانی شد"
+                : (events.Count > 0 ? "کش محلی" : "آفلاین");
 
             RenderCalendarGrid();
             RenderSelectedDayDetails();
@@ -244,9 +252,18 @@ public sealed partial class MainWindow : Window
         {
             if (!ct.IsCancellationRequested)
             {
-                EventsSyncStatusText.Text = "آفلاین";
+                EventsSyncStatusText.Text = _currentMonthEvents.Count > 0 ? "کش محلی" : "آفلاین";
             }
         }
+    }
+
+    private static Brush GetThemeBrush(string key, Windows.UI.Color fallback)
+    {
+        if (Application.Current.Resources.TryGetValue(key, out var val) && val is Brush brush)
+        {
+            return brush;
+        }
+        return new SolidColorBrush(fallback);
     }
 
     private void RenderCalendarGrid()
@@ -254,7 +271,6 @@ public sealed partial class MainWindow : Window
         CalendarDaysGrid.Children.Clear();
 
         var firstOfMonth = PersianHelper.Jalali.ToDateTime(_displayYear, _displayMonth, 1, 12, 0, 0, 0);
-        int daysInMonth = PersianHelper.Jalali.GetDaysInMonth(_displayYear, _displayMonth);
         int startOffset = PersianHelper.GetPersianDayOfWeekIndex(firstOfMonth.DayOfWeek);
 
         var noteKeys = _db.GetNoteDateKeysForMonth(_displayYear, _displayMonth);
@@ -264,10 +280,12 @@ public sealed partial class MainWindow : Window
 
         var fontRegular = (FontFamily)Application.Current.Resources["VazirFont"];
         var fontBold = (FontFamily)Application.Current.Resources["VazirBoldFont"];
-        var accentBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-        var holidayBrush = (Brush)Application.Current.Resources["HolidayForegroundBrush"];
-        var primaryTextBrush = (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"];
-        var noteDotBrush = (Brush)Application.Current.Resources["NoteDotBrush"];
+        var accentBrush = GetThemeBrush("AccentFillColorDefaultBrush", Colors.DodgerBlue);
+        var textOnAccentBrush = GetThemeBrush("TextOnAccentFillColorPrimaryBrush", Colors.Black);
+        var holidayBrush = GetThemeBrush("HolidayForegroundBrush", Colors.IndianRed);
+        var primaryTextBrush = GetThemeBrush("TextFillColorPrimaryBrush", Colors.White);
+        var subtleFillBrush = GetThemeBrush("SubtleFillColorSecondaryBrush", Colors.Transparent);
+        var noteDotBrush = GetThemeBrush("NoteDotBrush", Colors.DeepSkyBlue);
 
         DateTime gridStart = firstOfMonth.AddDays(-startOffset);
 
@@ -288,18 +306,21 @@ public sealed partial class MainWindow : Window
             string dateKey = PersianHelper.GetJalaliDateKey(cellDate);
             bool hasNote = isCurrentMonth && noteKeys.Contains(dateKey);
 
+            // Perfect 36x36 circular Fluent day button (matches Windows 11 native Calendar)
             var cellButton = new Button
             {
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                VerticalAlignment = VerticalAlignment.Stretch,
+                Width = 36,
+                Height = 36,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
                 Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(19),
+                CornerRadius = new CornerRadius(18),
                 BorderThickness = isSelected && !isToday ? new Thickness(1.5) : new Thickness(0),
                 BorderBrush = isSelected && !isToday ? accentBrush : new SolidColorBrush(Colors.Transparent),
                 Background = isToday
                     ? accentBrush
-                    : new SolidColorBrush(Colors.Transparent),
-                Opacity = isCurrentMonth ? 1.0 : 0.32,
+                    : (isSelected ? subtleFillBrush : new SolidColorBrush(Colors.Transparent)),
+                Opacity = isCurrentMonth ? 1.0 : 0.34,
                 Tag = cellDate
             };
 
@@ -317,7 +338,7 @@ public sealed partial class MainWindow : Window
                 FontSize = 13,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Foreground = isToday
-                    ? new SolidColorBrush(Colors.White)
+                    ? textOnAccentBrush
                     : (isHoliday ? holidayBrush : primaryTextBrush)
             };
             stack.Children.Add(dayText);
@@ -329,7 +350,7 @@ public sealed partial class MainWindow : Window
                     Width = 4,
                     Height = 4,
                     HorizontalAlignment = HorizontalAlignment.Center,
-                    Fill = isToday ? new SolidColorBrush(Colors.White) : noteDotBrush
+                    Fill = isToday ? textOnAccentBrush : noteDotBrush
                 };
                 stack.Children.Add(dot);
             }
@@ -380,9 +401,10 @@ public sealed partial class MainWindow : Window
 
         var fontRegular = (FontFamily)Application.Current.Resources["VazirFont"];
         var fontMedium = (FontFamily)Application.Current.Resources["VazirMediumFont"];
-        var holidayBrush = (Brush)Application.Current.Resources["HolidayForegroundBrush"];
-        var holidayBg = (Brush)Application.Current.Resources["HolidayBadgeBackgroundBrush"];
-        var secondaryBrush = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var holidayBrush = GetThemeBrush("HolidayForegroundBrush", Colors.IndianRed);
+        var holidayBg = GetThemeBrush("HolidayBadgeBackgroundBrush", Colors.Transparent);
+        var secondaryBrush = GetThemeBrush("TextFillColorSecondaryBrush", Colors.Gray);
+        var primaryBrush = GetThemeBrush("TextFillColorPrimaryBrush", Colors.White);
 
         if (dayEvents.Count == 0)
         {
@@ -408,9 +430,7 @@ public sealed partial class MainWindow : Window
                     FontFamily = ev.IsHoliday ? fontMedium : fontRegular,
                     FontSize = 12,
                     TextWrapping = TextWrapping.Wrap,
-                    Foreground = ev.IsHoliday
-                        ? holidayBrush
-                        : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"]
+                    Foreground = ev.IsHoliday ? holidayBrush : primaryBrush
                 };
                 Grid.SetColumn(titleTb, 0);
                 row.Children.Add(titleTb);
@@ -439,7 +459,6 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        // Render Notes
         RenderNotesForSelectedDay();
     }
 
@@ -450,7 +469,7 @@ public sealed partial class MainWindow : Window
         var notes = _db.GetNotesForDate(dateKey);
 
         var fontRegular = (FontFamily)Application.Current.Resources["VazirFont"];
-        var secondaryBrush = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var secondaryBrush = GetThemeBrush("TextFillColorSecondaryBrush", Colors.Gray);
 
         if (notes.Count == 0)
         {
@@ -593,14 +612,18 @@ public sealed partial class MainWindow : Window
     // Clipboard Helpers
     private async void CopyTextWithFeedback(string text)
     {
-        var dp = new DataPackage();
-        dp.SetText(text);
-        Clipboard.SetContent(dp);
-        Clipboard.Flush();
-
+        CopySimple(text);
         CopyFeedbackText.Visibility = Visibility.Visible;
         await Task.Delay(1500);
         CopyFeedbackText.Visibility = Visibility.Collapsed;
+    }
+
+    private async void CopyConverterWithFeedback(string text)
+    {
+        CopySimple(text);
+        ConverterCopyFeedbackText.Visibility = Visibility.Visible;
+        await Task.Delay(1500);
+        ConverterCopyFeedbackText.Visibility = Visibility.Collapsed;
     }
 
     private void OnCopySelectedNumericClick(object sender, RoutedEventArgs e)
@@ -619,20 +642,10 @@ public sealed partial class MainWindow : Window
     private void OnTrayOpenClick(object sender, RoutedEventArgs e) => ShowFlyoutInternal();
 
     private void OnTrayCopyNumericClick(object sender, RoutedEventArgs e)
-    {
-        var dp = new DataPackage();
-        dp.SetText(PersianHelper.FormatJalaliNumeric(DateTime.Today, persianDigits: true));
-        Clipboard.SetContent(dp);
-        Clipboard.Flush();
-    }
+        => CopySimple(PersianHelper.FormatJalaliNumeric(DateTime.Today, persianDigits: true));
 
     private void OnTrayCopyLongClick(object sender, RoutedEventArgs e)
-    {
-        var dp = new DataPackage();
-        dp.SetText(PersianHelper.FormatJalaliLong(DateTime.Today));
-        Clipboard.SetContent(dp);
-        Clipboard.Flush();
-    }
+        => CopySimple(PersianHelper.FormatJalaliLong(DateTime.Today));
 
     private async Task RefreshStartupToggleStateAsync()
     {
@@ -756,9 +769,9 @@ public sealed partial class MainWindow : Window
         ConverterResultCard.Visibility = Visibility.Visible;
     }
 
-    private void OnCopyConvJalaliClick(object sender, RoutedEventArgs e) => CopySimple(ConvJalaliResult.Text);
-    private void OnCopyConvGregorianClick(object sender, RoutedEventArgs e) => CopySimple(ConvGregorianResult.Text);
-    private void OnCopyConvHijriClick(object sender, RoutedEventArgs e) => CopySimple(ConvHijriResult.Text);
+    private void OnCopyConvJalaliClick(object sender, RoutedEventArgs e) => CopyConverterWithFeedback(ConvJalaliResult.Text);
+    private void OnCopyConvGregorianClick(object sender, RoutedEventArgs e) => CopyConverterWithFeedback(ConvGregorianResult.Text);
+    private void OnCopyConvHijriClick(object sender, RoutedEventArgs e) => CopyConverterWithFeedback(ConvHijriResult.Text);
 
     private static void CopySimple(string text)
     {
